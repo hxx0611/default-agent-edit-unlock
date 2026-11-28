@@ -11,7 +11,9 @@ QwenPaw 控制台里 default 智能体的编辑按钮是灰的，点不了。这
 每次 app 启动时：
 
 1. 找到 `console/assets/AgentGallery-*.js`，改写两处编辑按钮的 disabled 表达式（卡片快捷编辑 + 详情抽屉编辑）。
-2. 给改过的文件做缓存爆破：引用处追加内容哈希 query，再往 index.html 注入一个 import map。这步不能省——静态资源没有 Cache-Control，不爆缓存的话浏览器会一直用缓存里的原版，补丁等于白打。亲测踩出来的坑。
+2. 给改过的文件做缓存爆破：引用处追加内容哈希 query，再往 index.html 注入一个 import map，最后把 HTML 里入口 `<script src>` 也打成同一个 `?v=`。这步不能省——静态资源没有 Cache-Control，不爆缓存的话浏览器会一直用缓存里的原版，补丁等于白打。亲测踩出来的坑。
+
+   最后那半步最容易漏：import map 只解析模块说明符，**不会改写 document 自己的入口 script src**。那行留着裸 URL、而各个 importer 走映射后的 `?v=` URL，同一份 entry chunk 就会被实例化两次——两份 React、两套 router context。结果不是按钮问题，而是 App Center 打开任何 PawApp 都抛 `useLocation() may be used only in the context of a <Router>`，最后误报成「did not register its app route」。v0.3.1 起两端统一。
 3. 原文件备份到插件目录 `backups/`，卸载时逐字节还原。
 
 置顶、拖拽、启停、删除的锁定原样保留。后端本来也不让对 default 做这些操作，前后端保持一致。

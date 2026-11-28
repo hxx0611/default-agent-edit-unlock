@@ -1,29 +1,30 @@
 {
-  "id": "default-agent-edit-unlock",
-  "name": "Default Agent Edit Unlock",
-  "version": "0.3.0",
-  "type": "hook",
-  "description": "Unlocks the two edit buttons (agent card + detail drawer) that the QwenPaw console hard-disables for the built-in default agent. Frontend-only: at startup, rewrites disabled:s.id===\"default\" to disabled:!1 in assets/AgentGallery-*.js, backs up the originals (.js/.gz/.br + index.html), and cache-busts patched chunks via content-hash query strings plus an injected import map, so a normal refresh picks up the change. Pin/drag/toggle/delete guards stay intact (they mirror backend guards). Idempotent and self-healing across pip upgrades and container rebuilds; uninstall restores every file byte-for-byte. Kill switch: QWENPAW_DEFAULT_EDIT_UNLOCK=0. Verified against qwenpaw 2.3.0; anchors on the common.edit i18n key and skips with a warning if a future bundle changes shape.",
-  "description_i18n": {
-    "zh-CN": "解锁 QwenPaw 控制台对内置默认智能体写死禁用的两处编辑按钮（卡片 + 详情抽屉）。纯前端补丁：启动时把 assets/AgentGallery-*.js 里的 disabled:s.id===\"default\" 改为 disabled:!1，备份原版（.js/.gz/.br + index.html），用内容哈希 query + import map 做缓存爆破，普通刷新即生效。置顶/拖拽/启停/删除的锁定原样保留。幂等自愈，pip 升级、容器重建后自动重打；卸载逐字节还原。关闭开关：QWENPAW_DEFAULT_EDIT_UNLOCK=0。在 qwenpaw 2.3.0 实测；锚定 common.edit i18n key，未来 bundle 变形时打 warning 并跳过。"
-  },
-  "author": "default",
-  "entry": {
-    "backend": "plugin.py"
-  },
-  "qwenpaw_version": {
-    "min": "2.2.0",
-    "max": "2.99.99"
-  },
-  "meta": {
-    "category": "system",
-    "features": [
-      "console-patch",
-      "default-agent-edit",
-      "idempotent",
-      "self-heal-after-upgrade",
-      "uninstall-restore",
-      "kill-switch"
-    ]
-  }
+ "id": "default-agent-edit-unlock",
+ "name": "Default Agent Edit Unlock",
+ "version": "0.3.1",
+ "type": "hook",
+ "description": "控制台默认智能体（id=default）的编辑按钮被前端写死 disabled，但后端 PUT /api/agents/default 本来就允许更新。本插件在每次启动时把 console/assets/AgentGallery-*.js 里两处编辑按钮的 disabled 表达式解开（卡片快捷编辑 + 详情抽屉主编辑按钮）。缓存爆破四层（v0.3.1）：①gallery 引用追加内容哈希 ?v=<md5[:8]>；②被修改 chunk（Agents 页面）的引用在 entry 里同样爆破；③index.html 注入 import map，把 gallery/页面/entry 三个 URL 重映射到各自当前字节的内容哈希 URL；④HTML 里入口 <script src> 单独追加与 map 相同的 ?v=——import map 只解析模块说明符，不作用于 document 自身的入口 src，两端不一致会让 entry 被实例化两次（React/router context 双份，AppCenter 报 useLocation 崩溃）。HTML no-store 永远新鲜，普通刷新即走补丁版。原文件（含 index.html 与 .gz/.br）备份在插件目录 backups/（持久化，含 manifest）。置顶/拖拽/启停/删除仍保持锁定，与后端守卫一致。pip 升级换文件名后启动钩子会重新打补丁；卸载时自动还原。kill switch：QWENPAW_DEFAULT_EDIT_UNLOCK=0。",
+ "description_i18n": {
+  "zh-CN": "解锁默认智能体的编辑按钮：后端本来允许 PUT /api/agents/default，只是前端 AgentGallery 把两处编辑按钮写死 disabled。启动时自动给 console/assets/AgentGallery-*.js 打两处最小补丁（卡片编辑 + 详情抽屉编辑）。缓存爆破四层（v0.3.1）：gallery 引用加 ?v=；被改 chunk 的引用向上游 entry 传播爆破；index.html 注入 import map 重映射三个改动过的 chunk；入口 script 的 src 单独追加相同 ?v=（map 不作用于入口 src，否则 entry 双实例）。HTML 永远 no-store，普通刷新即生效。原文件备份在插件目录 backups/（含 manifest 与 index.html），升级后自愈重打，卸载自动还原。置顶/拖拽/启停/删除不动。kill switch：QWENPAW_DEFAULT_EDIT_UNLOCK=0。",
+  "en-US": "Unlocks the default agent's edit buttons in the console. The backend already accepts PUT /api/agents/default; only the AgentGallery bundle hard-disables the two edit buttons (card quick action + detail drawer). A startup hook applies two minimal rewrites to console/assets/AgentGallery-*.js. Cache busting in four layers (v0.3.1): content-hash queries on gallery refs, propagated one level up to the entry chunk, an import map injected into index.html, and the same ?v= appended to the document's own entry <script src> — an import map does not rewrite that src, so leaving it bare instantiates the entry chunk twice (duplicate React/router context). A normal reload suffices. Originals (incl. index.html) backed up under the plugin dir (backups/), re-applied after pip upgrades, restored on uninstall. Pin/drag/toggle/delete stay locked. Kill switch: QWENPAW_DEFAULT_EDIT_UNLOCK=0."
+ },
+ "author": "default",
+ "entry": {
+  "backend": "plugin.py"
+ },
+ "qwenpaw_version": {
+  "min": "2.2.0",
+  "max": "2.99.99"
+ },
+ "meta": {
+  "category": "system",
+  "features": [
+   "console-patch",
+   "default-agent-edit",
+   "idempotent",
+   "self-heal-after-upgrade",
+   "uninstall-restore",
+   "kill-switch"
+  ]
+ }
 }

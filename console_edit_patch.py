@@ -12,7 +12,7 @@ Background (verified against qwenpaw 2.3.0):
          ``disabled:s.id==="default",onClick:()=>{x(null),c(s)},...``
     Pin, drag handle, enable/disable and delete keep their guards.
 
-Cache busting, three layers (v0.3.0):
+Cache busting, four layers (v0.3.1):
   Asset responses carry NO Cache-Control, so browsers apply heuristic
   freshness (10% of Last-Modified age ≈ days for week-old bundles) and
   a normal F5 does not even revalidate. The HTML document IS served
@@ -27,12 +27,17 @@ Cache busting, three layers (v0.3.0):
   3. v0.3.0: an IMPORT MAP is injected into index.html (before the
      module entry script) remapping the URL of every modified chunk
      (gallery, page, entry) to ``<url>?v=<md5[:8]>`` of its current
-     bytes. Import maps apply to the HTML entry script, static imports,
-     dynamic imports and modulepreload alike, so ALL loaders converge
-     on the same fresh URL — one module instance per chunk, no double
-     instantiation of the shared entry chunk, and a browser holding a
-     heuristically-fresh STOCK entry is forced onto the patched one
-     without a hard refresh. Browsers without import-map support
+     bytes. An import map resolves module specifiers only: static
+     imports, dynamic imports and modulepreload all follow it, so every
+     importer converges on the fresh URL.
+  4. v0.3.1: the document's OWN entry ``<script type="module" src>``
+     gets the same query appended. An import map does NOT rewrite that
+     src attribute, so leaving it bare made the browser instantiate the
+     entry chunk twice (bare URL from the document, ``?v=`` URL from
+     importers) — two React copies, two router contexts, and AppCenter
+     pages crashed with ``useLocation() may be used only in the context
+     of a <Router>``. With both ends identical there is exactly one
+     module instance per chunk. Browsers without import-map support
      (Chrome <89 / Safari <16.4 / Firefox <108) fall back to layers
      1-2; a one-time hard refresh fixes them.
 
@@ -401,6 +406,49 @@ def _install_importmap(
     return True
 
 
+def _tag_entry_script(console_dir: Path, manifest: dict, touched: list) -> bool:
+    """Pin the HTML entry script to the same content-hash URL the import
+    map uses.
+
+    An import map resolves module specifiers only — it does NOT rewrite
+    the ``<script type="module" src="...">`` of the document itself. If
+    that src stays bare while importers resolve the mapped ``?v=`` URL,
+    the browser instantiates the entry chunk twice: two React copies, two
+    router contexts, and AppCenter pages crash with ``useLocation() may
+    be used only in the context of a <Router>``. Returns True when
+    index.html was rewritten.
+    """
+    html_path = console_dir / "index.html"
+    html = html_path.read_text(encoding="utf-8")
+    name = _entry_script_name(console_dir)
+    if not name:
+        return False
+    rel = "assets/" + name
+    entry_path = console_dir / rel
+    if rel not in manifest or not entry_path.is_file():
+        return False  # entry bytes untouched: the bare URL is already fresh
+    query = _hash_query(entry_path.read_bytes())
+    pattern = re.compile(
+        r'(src="[^"]*' + re.escape(name) + r')(?:\?v=[0-9a-f]{8})?(")'
+    )
+    if not pattern.search(html):
+        return False
+    new_html = pattern.sub(lambda m: m.group(1) + query + m.group(2), html)
+    if new_html == html:
+        return False
+    _backup_file(html_path, console_dir, manifest)
+    _save_manifest(manifest)
+    _atomic_write(
+        html_path, new_html.encode("utf-8"), mode=html_path.stat().st_mode & 0o777
+    )
+    _sync_compressed(html_path)
+    touched.append(html_path)
+    if query not in html_path.read_text(encoding="utf-8"):
+        raise RuntimeError("entry script cache-bust verification failed")
+    logger.info("default-agent-edit-unlock: entry script pinned to %s", query)
+    return True
+
+
 def _rollback(touched: list, console_dir: Path, manifest: dict) -> None:
     seen = set()
     for path in reversed(touched):
@@ -548,6 +596,11 @@ def install(console_dir: Path | None = None) -> dict:
                 "written": written,
                 "mapping": imports,
             }
+        # Layer 4: the document's own entry <script src> must carry the
+        # same ?v= as the import map, otherwise the entry chunk is
+        # instantiated twice (see _tag_entry_script).
+        if _tag_entry_script(console_dir, manifest, touched):
+            report["entry_pinned"] = True
         report["state"] = "ok"
     except Exception as exc:
         report["state"] = "rolled-back"

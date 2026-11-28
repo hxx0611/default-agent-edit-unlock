@@ -3,7 +3,8 @@
 
 Applies the console bundle patch at startup (idempotent, self-healing
 after pip upgrades / container rebuilds) and restores the stock bundle
-when the plugin is uninstalled. Logic lives in ``console_edit_patch.py`` next to this file.
+when the plugin is uninstalled. Logic lives in ``console_edit_patch.py``
+so it survives container rebuilds.
 """
 from __future__ import annotations
 
@@ -18,9 +19,9 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 def _load_sibling(name):
     """Import a module sitting next to this file without touching sys.path.
 
-    Inserting the plugin dir into sys.path changes the
-    dependency-admission path set and can raise
-    DEPENDENCY_PLAN_UNVERIFIED for channel plugins.
+    Inserting the plugin dir into sys.path changes the dependency
+    admission path set and can raise DEPENDENCY_PLAN_UNVERIFIED for
+    channel plugins, so load siblings directly instead.
     """
     module = sys.modules.get(name)
     if module is not None:
